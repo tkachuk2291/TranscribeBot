@@ -202,7 +202,17 @@ async def process(job: dict) -> None:
     if not segments:
         raise ValueError("в записи не найдено речи")
 
-    jobs.update(jid, status="analysing", eta=60 + len(segments) / 3)
+    jobs.event(jid, f"Речь в тексте: {round(transcribe.coverage(segments, duration) * 100)}% записи")
+    jobs.update(jid, status="analysing", eta=90 + len(segments) / 2)
+    jobs.event(jid, "Claude исправляет ошибки распознавания")
+    await status(job, f"✍️ Распознано {claude.fmt_time(duration)}. Claude исправляет ошибки распознавания…")
+    try:
+        segments, changed = await claude.correct(segments, language)
+        jobs.event(jid, f"Исправлено фраз: {changed} из {len(segments)}")
+    except Exception as e:
+        log.exception("Correction failed", extra={"job": jid})
+        jobs.event(jid, f"Исправление не удалось ({str(e)[:80]}), оставляю как распознано")
+    jobs.update(jid, eta=60 + len(segments) / 3)
     jobs.event(jid, "Claude размечает роли и делает выжимку")
     await status(job, f"🧠 Распознано {claude.fmt_time(duration)}. Claude разбирает по ролям и делает выжимку…")
     try:
