@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расшифровки</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #fff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f2f7);
+    --text: var(--tg-theme-text-color, #111);
+    --hint: var(--tg-theme-hint-color, #8a8a8e);
+    --link: var(--tg-theme-link-color, #2b7de9);
+    --btn: var(--tg-theme-button-color, #2b7de9);
+    --btn-text: var(--tg-theme-button-text-color, #fff);
+    --card: var(--tg-theme-section-bg-color, var(--bg));
+    --ok: #2e9b4e; --warn: #d98a00; --bad: #d64545;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg2); color: var(--text); padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; margin: 4px 4px 12px; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .hint { color: var(--hint); font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .btn { appearance: none; border: 0; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 600;
+         background: var(--btn); color: var(--btn-text); cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--link); padding: 8px 10px; font-weight: 500; }
+  .btn.full { width: 100%; }
+  .btn:disabled { opacity: .5; }
+  .drop { border: 2px dashed color-mix(in srgb, var(--hint) 50%, transparent); border-radius: 12px; padding: 18px;
+          text-align: center; cursor: pointer; }
+  .drop b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--hint) 25%, transparent); overflow: hidden; margin: 8px 0 4px; }
+  .fill { height: 100%; background: var(--btn); border-radius: 3px; transition: width .4s; }
+  .chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .chip.queued { background: color-mix(in srgb, var(--hint) 22%, transparent); color: var(--hint); }
+  .chip.work { background: color-mix(in srgb, var(--btn) 18%, transparent); color: var(--btn); }
+  .chip.done { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .chip.error { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .job .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actions { display: flex; flex-wrap: wrap; gap: 2px; margin: 6px -10px -6px; }
+  details { margin-top: 6px; }
+  summary { color: var(--hint); font-size: 13px; cursor: pointer; }
+  .log { font-size: 12.5px; color: var(--hint); margin: 6px 0 0; padding: 0; list-style: none; }
+  .log li { padding: 2px 0; }
+  .log time { font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .empty { text-align: center; color: var(--hint); padding: 24px 8px; }
+  .sheet { position: fixed; inset: 0; background: var(--bg); overflow-y: auto; padding: 14px 16px 40px; display: none; z-index: 5; }
+  .sheet.open { display: block; }
+  .sheet h2 { font-size: 21px; margin: 6px 0 4px; }
+  .sheet h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); margin: 20px 0 6px; }
+  .sheet ul { margin: 0; padding-left: 20px; }
+  .sheet li { margin: 3px 0; }
+  .turn { margin: 0 0 10px; }
+  .turn .who { font-weight: 700; }
+  .turn time { color: var(--hint); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .search { width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; font-size: 15px; background: var(--bg2); color: var(--text); margin: 4px 0 10px; }
+  mark { background: color-mix(in srgb, var(--warn) 40%, transparent); color: inherit; border-radius: 3px; }
+  .top { position: sticky; top: -14px; background: var(--bg); padding: 10px 0 6px; display: flex; justify-content: space-between; align-items: center; z-index: 2; }
+</style>
+</head>
+<body>
+<h1>🎙 Расшифровки</h1>
+<div id="gate" class="card" style="display:none"></div>
+<div id="app" style="display:none">
+  <div class="card">
+    <input id="file" type="file" accept="audio/*,video/*,.ogg,.oga,.opus,.m4a,.mp3,.wav,.flac,.aac,.amr,.webm,.mkv,.mov,.mp4,.avi" hidden>
+    <div id="drop" class="drop"><b>＋ Выбрать запись</b><span class="hint">Аудио или видео любого размера</span></div>
+    <div id="picked" style="display:none; margin-top:12px">
+      <div class="row"><div class="grow"><div id="pname" class="name" style="font-weight:600"></div>
+        <div id="pmeta" class="hint"></div></div></div>
+      <div id="upwrap" style="display:none"><div class="track"><div id="upfill" class="fill" style="width:0"></div></div>
+        <div id="uptext" class="hint"></div></div>
+      <button id="send" class="btn full" style="margin-top:10px">Расшифровать</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</div>
+<div id="sheet" class="sheet"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+const INIT = tg?.initData || "";
+const $ = (id) => document.getElementById(id);
+const COLORS = ["#2b7de9", "#d0541f", "#2e9b4e", "#8e44ad", "#00838f", "#b8860b", "#c2185b"];
+let speed = 2, jobsCache = [], picked = null, timer = null, serverNow = 0, fetchedAt = 0;
+
+function api(path, opts = {}) {
+  opts.headers = Object.assign({ "X-Init-Data": INIT }, opts.headers || {});
+  return fetch(path, opts).then(async r => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(data.error || r.status), { status: r.status });
+    return data;
+  });
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function fmt(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+function human(sec) {
+  sec = Math.round(sec);
+  if (sec < 60) return "меньше минуты";
+  const m = Math.round(sec / 60);
+  if (m < 60) return `~${m} мин`;
+  return `~${Math.floor(m / 60)} ч ${m % 60} мин`;
+}
+const mb = (b) => (b / 1048576).toFixed(b > 104857600 ? 0 : 1) + " МБ";
+const when = (t) => new Date(t * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const estimate = (d) => d / speed + 40 + d / 120;
+
+const STATUS = {
+  queued: ["В очереди", "queued"], downloading: ["Скачиваю", "work"], transcribing: ["Распознаю", "work"],
+  analysing: ["Claude разбирает", "work"], done: ["Готово", "done"], error: ["Ошибка", "error"],
+};
+
+async function boot() {
+  if (!INIT) { gate("Открой это приложение из бота в Telegram."); return; }
+  try {
+    const me = await api("api/me");
+    speed = me.speed || 2;
+    if (me.status !== "allowed") {
+      gate(me.status === "denied" ? "Доступ к боту закрыт." :
+        `<p>Бот работает по разрешению владельца.</p><button class="btn full" id="ask">Запросить доступ</button>`);
+      $("ask")?.addEventListener("click", async () => {
+        await api("api/access", { method: "POST" }).catch(() => {});
+        gate("Запрос отправлен. Бот напишет, когда доступ откроют.");
+      });
+      return;
+    }
+    $("app").style.display = "block";
+    refresh(); setInterval(refresh, 3000); setInterval(tick, 1000);
+  } catch (e) { gate("Не удалось подключиться: " + esc(e.message)); }
+}
+function gate(html) { const g = $("gate"); g.innerHTML = html; g.style.display = "block"; }
+
+$("drop").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const f = $("file").files[0]; if (!f) return;
+  picked = { file: f, duration: 0 };
+  $("picked").style.display = "block"; $("upwrap").style.display = "none";
+  $("pname").textContent = f.name; $("pmeta").textContent = mb(f.size) + " · определяю длительность…";
+  $("send").disabled = false; $("send").textContent = "Расшифровать";
+  const url = URL.createObjectURL(f);
+  const media = document.createElement(f.type.startsWith("video") ? "video" : "audio");
+  media.preload = "metadata"; media.src = url;
+  media.onloadedmetadata = () => {
+    picked.duration = isFinite(media.duration) ? media.duration : 0;
+    showPicked(); URL.revokeObjectURL(url);
+  };
+  media.onerror = () => { showPicked(); URL.revokeObjectURL(url); };
+};
+function showPicked() {
+  const d = picked.duration, f = picked.file;
+  const ahead = jobsCache.filter(j => ["queued", "downloading", "transcribing", "analysing"].includes(j.status))
+    .reduce((s, j) => s + (j.eta || estimate(j.duration || 0)), 0);
+  $("pmeta").textContent = mb(f.size) + (d ? ` · запись ${fmt(d)} · будет готово ${human(estimate(d) + ahead)}` : "");
+}
+$("send").onclick = () => {
+  if (!picked) return;
+  const fd = new FormData(); fd.append("file", picked.file, picked.file.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "api/upload"); xhr.setRequestHeader("X-Init-Data", INIT);
+  $("send").disabled = true; $("send").textContent = "Загружаю…"; $("upwrap").style.display = "block";
+  const t0 = Date.now();
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const p = e.loaded / e.total, secs = (Date.now() - t0) / 1000, rate = e.loaded / Math.max(secs, .5);
+    $("upfill").style.width = (p * 100).toFixed(1) + "%";
+    $("uptext").textContent = `Загрузка ${Math.round(p * 100)}% · ${mb(e.loaded)} из ${mb(e.total)} · осталось ${human((e.total - e.loaded) / rate)}`;
+  };
+  xhr.onload = () => {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      tg?.HapticFeedback?.notificationOccurred("success");
+      $("picked").style.display = "none"; $("file").value = ""; picked = null; refresh();
+    } else {
+      let msg = xhr.status; try { msg = JSON.parse(xhr.responseText).error || msg; } catch (e) {}
+      $("uptext").textContent = "Ошибка загрузки: " + msg; $("send").disabled = false; $("send").textContent = "Повторить";
+    }
+  };
+  xhr.onerror = () => { $("uptext").textContent = "Сеть оборвалась — попробуй ещё раз"; $("send").disabled = false; $("send").textContent = "Повторить"; };
+  xhr.send(fd);
+};
+
+async function refresh() {
+  try {
+    const d = await api("api/jobs");
+    jobsCache = d.jobs; speed = d.speed || speed; serverNow = d.now; fetchedAt = Date.now() / 1000;
+    render();
+    if (picked && !$("send").disabled) showPicked();
+  } catch (e) {}
+}
+function left(j) { return Math.max(0, (j.eta || 0) - (Date.now() / 1000 - fetchedAt)); }
+function tick() { document.querySelectorAll("[data-eta]").forEach(el => {
+  const j = jobsCache.find(x => x.id === el.dataset.eta); if (j) el.textContent = "осталось ~" + fmt(left(j)); }); }
+
+function render() {
+  const list = $("list");
+  if (!jobsCache.length) { list.innerHTML = `<div class="empty">Пока нет записей. Загрузи файл выше или пришли голосовое боту в чат.</div>`; return; }
+  const open = new Set([...list.querySelectorAll("details[open]")].map(d => d.dataset.id));
+  list.innerHTML = jobsCache.map(j => {
+    const [label, cls] = STATUS[j.status] || [j.status, "queued"];
+    const working = cls === "work";
+    let line = `${j.source === "app" ? "📱" : "💬"} ${mb(j.size || 0)}` + (j.duration ? ` · ${fmt(j.duration)}` : "") + ` · ${when(j.created)}`;
+    let body = "";
+    if (j.status === "queued") body = `<div class="hint">${j.position ? "Перед ней в очереди: " + j.position + " · " : ""}начнётся автоматически</div>`;
+    if (working) {
+      const p = j.status === "transcribing" ? j.progress : j.status === "analysing" ? 100 : 2;
+      body = `<div class="track"><div class="fill" style="width:${p}%"></div></div>
+        <div class="row hint"><span class="grow">${j.status === "transcribing" ? Math.round(p) + "%" : label + "…"}</span>
+        <span data-eta="${j.id}">осталось ~${fmt(left(j))}</span></div>`;
+    }
+    if (j.status === "done") body = `${j.context ? `<div style="margin-top:6px">${esc(j.context)}</div>` : ""}
+      <div class="hint" style="margin-top:4px">${j.roles ? "Участников: " + j.roles + " · " : ""}обработано за ${fmt((j.finished || 0) - (j.started || j.created))}</div>`;
+    if (j.status === "error") body = `<div class="hint" style="color:var(--bad)">${esc(j.error)}</div>`;
+    const acts = [];
+    if (j.status === "done" && j.has_result) acts.push(`<button class="btn ghost" onclick="openResult('${j.id}')">Открыть</button>`);
+    if (j.status === "done") acts.push(`<button class="btn ghost" onclick="act('${j.id}','send')">Прислать в чат</button>`);
+    if (j.status === "error") acts.push(`<button class="btn ghost" onclick="act('${j.id}','retry')">Повторить</button>`);
+    if (["done", "error", "queued"].includes(j.status)) acts.push(`<button class="btn ghost" style="color:var(--hint)" onclick="act('${j.id}','delete')">Удалить</button>`);
+    const log = (j.events || []).slice().reverse().map(e => `<li><time>${new Date(e.t * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time>${esc(e.text)}</li>`).join("");
+    return `<div class="card job">
+      <div class="row"><div class="grow name">${esc(j.title || j.name)}</div><span class="chip ${cls}">${label}</span></div>
+      <div class="hint">${line}</div>${body}
+      ${acts.length ? `<div class="actions">${acts.join("")}</div>` : ""}
+      <details data-id="${j.id}" ${open.has(j.id) ? "open" : ""}><summary>Журнал</summary><ul class="log">${log}</ul></details>
+    </div>`;
+  }).join("");
+}
+
+async function act(id, what) {
+  if (what === "delete" && !confirm("Удалить запись из списка?")) return;
+  try {
+    await api(`api/jobs/${id}/${what}`, { method: "POST" });
+    if (what === "send") tg?.showAlert ? tg.showAlert("Отправил документ в чат с ботом") : alert("Отправлено");
+    tg?.HapticFeedback?.impactOccurred("light");
+  } catch (e) { alert("Не получилось: " + e.message); }
+  refresh();
+}
+
+async function openResult(id) {
+  const r = await api(`api/jobs/${id}/result`).catch(() => null);
+  if (!r) return alert("Результат не найден");
+  const people = r.participants || [];
+  const color = {}, names = {};
+  people.forEach((p, i) => { color[p.id] = COLORS[i % COLORS.length]; names[p.id] = p.name || p.id; });
+  const list = (arr) => `<ul>${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const sec = (title, html) => html ? `<h3>${title}</h3>${html}` : "";
+  const acts = (r.action_items || []).filter(a => a && a.what).map(a =>
+    `<li>${a.who ? `<b>${esc(names[a.who] || a.who)}:</b> ` : ""}${esc(a.what)}${a.when ? ` <span class="hint">(${esc(a.when)})</span>` : ""}</li>`).join("");
+  $("sheet").innerHTML = `
+    <div class="top"><button class="btn ghost" style="margin-left:-10px" onclick="closeSheet()">‹ Назад</button>
+      <button class="btn ghost" onclick="act('${id}','send')">В чат</button></div>
+    <h2>${esc(r.title || "")}</h2>
+    <div class="hint">Длительность ${fmt(r.duration)}${r.language ? " · " + esc(r.language) : ""}</div>
+    ${sec("Контекст", r.context ? `<p>${esc(r.context)}</p>` : "")}
+    ${sec("Участники", people.length ? `<ul>${people.map(p => `<li><b style="color:${color[p.id]}">${esc(p.name || p.id)}</b>${p.role ? " — " + esc(p.role) : ""}</li>`).join("")}</ul>` : "")}
+    ${sec("Кратко", r.summary ? String(r.summary).split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("") : "")}
+    ${sec("Главное", (r.key_points || []).length ? list(r.key_points) : "")}
+    ${sec("Решения", (r.decisions || []).length ? list(r.decisions) : "")}
+    ${sec("Задачи", acts ? `<ul>${acts}</ul>` : "")}
+    ${sec("Открытые вопросы", (r.open_questions || []).length ? list(r.open_questions) : "")}
+    <h3>Расшифровка</h3>
+    <input class="search" id="q" placeholder="Поиск по тексту" oninput="filterTurns()">
+    <div id="turns">${(r.transcript || []).map(t => `<p class="turn" data-text="${esc(t.text.toLowerCase())}"><time>${fmt(t.start)}</time><span class="who" style="color:${color[t.speaker] || "inherit"}">${esc(names[t.speaker] || t.speaker)}:</span> <span class="txt">${esc(t.text)}</span></p>`).join("")}</div>`;
+  $("sheet").classList.add("open"); $("sheet").scrollTop = 0;
+  tg?.BackButton?.show(); tg?.BackButton?.onClick(closeSheet);
+}
+function closeSheet() { $("sheet").classList.remove("open"); tg?.BackButton?.hide(); tg?.BackButton?.offClick(closeSheet); }
+function filterTurns() {
+  const q = $("q").value.trim().toLowerCase();
+  document.querySelectorAll("#turns .turn").forEach(p => {
+    const txt = p.querySelector(".txt"), raw = txt.textContent;
+    const hit = !q || p.dataset.text.includes(q);
+    p.style.display = hit ? "" : "none";
+    txt.innerHTML = q && hit ? esc(raw).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), m => `<mark>${m}</mark>`) : esc(raw);
+  });
+}
+boot();
+</script>
+</body>
+</html>

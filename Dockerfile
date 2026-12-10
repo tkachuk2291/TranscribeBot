@@ -3,6 +3,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY bot.py access.py claude.py report.py transcribe.py ./
+COPY bot.py access.py claude.py report.py transcribe.py jobs.py web.py index.html ./
 ENV PYTHONUNBUFFERED=1 HF_HOME=/models WHISPER_CACHE=/models
 CMD ["python", "bot.py"]

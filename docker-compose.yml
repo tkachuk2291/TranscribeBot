@@ -9,9 +9,12 @@ services:
       - ./data:/app/data
       - ./models:/models
       - ./claude-bridge:/bridge
+    ports:
+      - "127.0.0.1:8094:8080"
     environment:
       BOT_TOKEN: ${BOT_TOKEN:-}
       ALLOWED_IDS: ${ALLOWED_IDS:-}
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
       WHISPER_THREADS: ${WHISPER_THREADS:-8}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-opus}
+      WEBAPP_URL: ${WEBAPP_URL:-https://server.tail637fbe.ts.net:8443/voice/}
