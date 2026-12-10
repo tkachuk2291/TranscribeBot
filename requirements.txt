@@ -1,0 +1,4 @@
+aiogram==3.34.0
+faster-whisper==1.2.1
+python-docx
+numpy

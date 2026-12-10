@@ -1,0 +1,17 @@
+services:
+  transcribebot:
+    build: .
+    container_name: transcribebot
+    restart: unless-stopped
+    cpus: 8
+    volumes:
+      - /home/server/.local/share/adminbot/access:/access:ro
+      - ./data:/app/data
+      - ./models:/models
+      - ./claude-bridge:/bridge
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      ALLOWED_IDS: ${ALLOWED_IDS:-}
+      WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
+      WHISPER_THREADS: ${WHISPER_THREADS:-8}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-opus}

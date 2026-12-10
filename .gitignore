@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+data/
+models/
+claude-bridge/
+stack.env
+.env
