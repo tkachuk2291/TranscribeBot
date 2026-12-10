@@ -8,6 +8,7 @@ services:
       - /home/server/.local/share/adminbot/access:/access:ro
       - ./data:/app/data
       - ./models:/models
+      - ./models/gigaam:/root/.cache/gigaam
       - ./claude-bridge:/bridge
     ports:
       - "127.0.0.1:8094:8080"

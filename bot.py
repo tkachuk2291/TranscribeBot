@@ -198,7 +198,8 @@ async def process(job: dict) -> None:
     segments, language, duration = await task
     asr_time = time.time() - asr_start
     jobs.update(jid, progress=100, asr_time=asr_time, language=language, duration=duration)
-    jobs.event(jid, f"Распознано за {claude.fmt_time(asr_time)}, язык: {language}, фрагментов: {len(segments)}")
+    jobs.event(jid, f"Распознано за {claude.fmt_time(asr_time)} ({transcribe.engine(language)}), язык: {language}, "
+                    f"фрагментов: {len(segments)}")
     if not segments:
         raise ValueError("в записи не найдено речи")
 
@@ -283,7 +284,8 @@ async def main() -> None:
     jobs.load()
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, transcribe.model)
-    log.info("Whisper ready", extra={"model": transcribe.MODEL_NAME})
+    await loop.run_in_executor(None, transcribe.giga)
+    log.info("Models ready", extra={"whisper": transcribe.MODEL_NAME, "gigaam": transcribe.GIGA_MODEL})
     bot = Bot(os.environ["BOT_TOKEN"])
     bot_ref["bot"] = bot
     if APP_URL:
