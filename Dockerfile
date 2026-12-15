@@ -5,6 +5,6 @@ RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pyt
 RUN pip install --no-cache-dir "gigaam @ git+https://github.com/salute-developers/GigaAM"
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY bot.py access.py claude.py report.py transcribe.py jobs.py web.py index.html ./
+COPY bot.py access.py demo.py claude.py report.py transcribe.py jobs.py web.py index.html ./
 ENV PYTHONUNBUFFERED=1 HF_HOME=/models WHISPER_CACHE=/models DATA_DIR=/app/data
 CMD ["python", "bot.py"]

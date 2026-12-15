@@ -124,7 +124,7 @@ async function boot() {
   try {
     const me = await api("api/me");
     speed = me.speed || 2;
-    if (me.status !== "allowed") {
+    if (me.status !== "allowed" && me.status !== "demo") {
       gate(me.status === "denied" ? "Доступ к боту закрыт." :
         `<p>Бот работает по разрешению владельца.</p><button class="btn full" id="ask">Запросить доступ</button>`);
       $("ask")?.addEventListener("click", async () => {
@@ -134,6 +134,15 @@ async function boot() {
       return;
     }
     $("app").style.display = "block";
+    if (me.demo) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.style.cssText = "margin:0 0 12px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb, var(--accent, #2ea6ff) 14%, transparent)";
+      note.textContent = me.demo.left > 0
+        ? `🎟 Демо-режим: ${me.demo.left} из ${me.demo.limit} запросов на сегодня`
+        : `⏳ Демо-лимит на сегодня закончился (${me.demo.limit} из ${me.demo.limit}). Завтра снова будет ${me.demo.limit}.`;
+      $("app").prepend(note);
+    }
     refresh(); setInterval(refresh, 3000); setInterval(tick, 1000);
   } catch (e) { gate("Не удалось подключиться: " + esc(e.message)); }
 }

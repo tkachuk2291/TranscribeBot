@@ -5,3 +5,12 @@ models/
 claude-bridge/
 stack.env
 .env
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# local tooling and runtime folders
+.claude/
+.mcp.json
+.ignore
+access/

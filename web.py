@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 
 import access
+import demo as demo_lib
 import jobs
 
 log = logging.getLogger("web")
@@ -60,13 +61,19 @@ async def me(request: web.Request) -> web.Response:
     if not user:
         return web.json_response({"error": "auth"}, status=401)
     uid = user["id"]
+    demo = None
     if access.allowed(uid):
         status = "allowed"
     elif access.denied(uid):
         status = "denied"
+    elif access.in_demo(uid):
+        status = "demo"
+        quota = access.DEMO.check(uid, spend=False)
+        demo = {"left": quota.left if quota.ok else 0, "limit": quota.limit}
     else:
         status = "none"
-    return web.json_response({"status": status, "name": user.get("first_name", ""), "speed": round(jobs.speed(), 2)})
+    return web.json_response({"status": status, "demo": demo, "name": user.get("first_name", ""),
+                              "speed": round(jobs.speed(), 2)})
 
 
 async def ask(request: web.Request) -> web.Response:
@@ -77,14 +84,14 @@ async def ask(request: web.Request) -> web.Response:
         access.wait_for(user["id"], user["id"])
         if access.should_ask(user["id"]):
             name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x)
-            log.info("Access requested", extra={"event": "access_request", "user_id": user["id"], "name": name,
+            log.info("Access requested", extra={"event": "access_request", "user_id": user["id"], "user_name": name,
                                                 "username": user.get("username", "")})
     return web.json_response({"ok": True})
 
 
 async def list_jobs(request: web.Request) -> web.Response:
     user = user_of(request)
-    if not user or not access.allowed(user["id"]):
+    if not user or not access.can_use(user["id"]):
         return web.json_response({"error": "forbidden"}, status=403)
     return web.json_response({"jobs": [public(j) for j in jobs.for_user(user["id"])], "speed": round(jobs.speed(), 2),
                               "now": time.time()})
@@ -92,8 +99,14 @@ async def list_jobs(request: web.Request) -> web.Response:
 
 async def upload(request: web.Request) -> web.Response:
     user = user_of(request)
-    if not user or not access.allowed(user["id"]):
+    if not user or not access.can_use(user["id"]):
         return web.json_response({"error": "forbidden"}, status=403)
+    demo = access.in_demo(user["id"])
+    if demo:
+        quota = access.DEMO.check(user["id"], spend=False)
+        if not quota.ok:
+            demo_exhausted(user, quota)
+            return web.json_response({"error": demo_lib.exhausted_text(quota, "ru")}, status=429)
     reader = await request.multipart()
     part = await reader.next()
     while part is not None and part.name != "file":
@@ -117,6 +130,13 @@ async def upload(request: web.Request) -> web.Response:
                 temp.unlink(missing_ok=True)
                 return web.json_response({"error": "файл слишком большой"}, status=413)
             f.write(chunk)
+    if demo:
+        quota = access.DEMO.check(user["id"])
+        if not quota.ok:
+            temp.unlink(missing_ok=True)
+            demo_exhausted(user, quota)
+            return web.json_response({"error": demo_lib.exhausted_text(quota, "ru")}, status=429)
+        log.info("Demo request", extra=demo_lib.log_fields(user["id"], full_name(user), user.get("username", ""), quota))
     job = jobs.create(user["id"], user["id"], name, size, "app")
     temp.replace(jobs.FILES / f"{job['id']}.in")
     jobs.event(job["id"], f"Загружено через приложение: {size / 1048576:.1f} МБ")
@@ -125,9 +145,19 @@ async def upload(request: web.Request) -> web.Response:
     return web.json_response({"job": public(jobs.get(job["id"]))})
 
 
+def full_name(user: dict) -> str:
+    return " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x)
+
+
+def demo_exhausted(user: dict, quota) -> None:
+    if access.should_ask(user["id"]):
+        log.info("Demo quota is over", extra={"event": "access_request", "demo": True, "user_id": user["id"],
+                                              "user_name": full_name(user), "username": user.get("username", "")})
+
+
 def own_job(request: web.Request) -> dict | None:
     user = user_of(request)
-    if not user or not access.allowed(user["id"]):
+    if not user or not access.can_use(user["id"]):
         return None
     job = jobs.get(request.match_info["id"])
     return job if job and job["user"] == user["id"] else None

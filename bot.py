@@ -13,6 +13,7 @@ from aiogram.types import (FSInputFile, InlineKeyboardButton, InlineKeyboardMark
                            WebAppInfo)
 
 import access
+import demo as demo_lib
 import claude
 import jobs
 import report
@@ -34,6 +35,8 @@ class JsonFormatter(logging.Formatter):
         data = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created)), "level": record.levelname,
                 "bot": "transcribebot", "logger": record.name, "msg": record.getMessage()}
         data.update({k: v for k, v in vars(record).items() if k not in RESERVED})
+        if "user_name" in data:
+            data["name"] = data.pop("user_name")
         if record.exc_info:
             data["exc_type"] = record.exc_info[0].__name__
             data["exc_msg"] = str(record.exc_info[1])
@@ -73,27 +76,43 @@ async def ask_access(message: Message) -> None:
     access.wait_for(user.id, message.chat.id)
     if access.should_ask(user.id):
         log.info("Access requested", extra={"event": "access_request", "user_id": user.id,
-                                            "name": user.full_name, "username": user.username or ""})
+                                            "user_name": user.full_name, "username": user.username or ""})
     await message.answer("🔒 Бот работает по разрешению. Запрос отправлен владельцу — напишу, как только откроют доступ.")
+
+
+async def demo_exhausted(message: Message, quota) -> None:
+    user = message.from_user
+    if access.should_ask(user.id):
+        log.info("Demo quota is over", extra={"event": "access_request", "demo": True, "user_id": user.id,
+                                              "user_name": user.full_name, "username": user.username or ""})
+    await message.answer(demo_lib.exhausted_text(quota, "ru"))
+
+
+def demo_note(user_id: int) -> str:
+    if not access.in_demo(user_id):
+        return ""
+    quota = access.DEMO.check(user_id, spend=False)
+    return f"\n\n🎟 Демо-режим: {quota.left} из {quota.limit} запросов на сегодня." if quota.ok else ""
 
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
-    if not access.allowed(message.from_user.id):
+    if not access.can_use(message.from_user.id):
         await ask_access(message)
         return
     await message.answer(
         "🎙 Пришли голосовое, аудио или видео — файлом или пересылкой (до 20 МБ), "
         "или загрузи файл любого размера через приложение.\n\n"
         "Распознаю речь (русский, украинский, английский и др.), разберу по ролям, вытащу контекст, "
-        "сделаю выжимку и пришлю DOCX. В приложении — статус всех записей, время до готовности и результат.",
+        "сделаю выжимку и пришлю DOCX. В приложении — статус всех записей, время до готовности и результат."
+        + demo_note(message.from_user.id),
         reply_markup=app_button(),
     )
 
 
 @dp.message(F.voice | F.audio | F.video | F.video_note | F.document)
 async def on_media(message: Message) -> None:
-    if not access.allowed(message.from_user.id):
+    if not access.can_use(message.from_user.id):
         await ask_access(message)
         return
     media, name = media_of(message)
@@ -104,6 +123,13 @@ async def on_media(message: Message) -> None:
         await message.reply(f"Файл {media.file_size / 1048576:.0f} МБ — через чат Telegram отдаёт ботам только до 20 МБ. "
                             "Загрузи его через приложение — там без ограничения.", reply_markup=app_button())
         return
+    if access.in_demo(message.from_user.id):
+        quota = access.DEMO.check(message.from_user.id)
+        if not quota.ok:
+            await demo_exhausted(message, quota)
+            return
+        user = message.from_user
+        log.info("Demo request", extra=demo_lib.log_fields(user.id, user.full_name, user.username or "", quota))
     duration = getattr(media, "duration", 0) or 0
     status = await message.reply("⏳ Принято, ставлю в очередь…")
     job = jobs.create(message.from_user.id, message.chat.id, name, media.file_size or 0, "chat",
@@ -115,7 +141,7 @@ async def on_media(message: Message) -> None:
 
 @dp.message()
 async def other(message: Message) -> None:
-    if not access.allowed(message.from_user.id):
+    if not access.can_use(message.from_user.id):
         await ask_access(message)
         return
     await message.answer("Пришли голосовое, аудио или видео — сделаю расшифровку с выжимкой.", reply_markup=app_button())

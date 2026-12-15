@@ -3,6 +3,8 @@ import os
 import time
 from pathlib import Path
 
+import demo as demo_lib
+
 FILE = Path(os.getenv("ACCESS_FILE", "/access/TranscribeBot.json"))
 PENDING = Path(os.getenv("PENDING_FILE", "/app/data/pending.json"))
 _cache: dict = {"mtime": -1.0, "allowed": set(), "denied": set()}
@@ -12,6 +14,18 @@ ASK_EVERY = 600
 
 def owners() -> set[int]:
     return {int(x) for x in os.getenv("ALLOWED_IDS", "").replace(" ", "").split(",") if x.isdigit()}
+
+
+DEMO = demo_lib.Demo(FILE, Path(os.getenv("DATA_DIR", "/app/data")) / "demo.json", owners())
+
+
+def in_demo(user_id: int | None) -> bool:
+    """Not whitelisted, but demo mode is on: the user may try the bot within the daily quota."""
+    return bool(user_id) and not allowed(user_id) and not denied(user_id) and DEMO.enabled()
+
+
+def can_use(user_id: int | None) -> bool:
+    return allowed(user_id) or in_demo(user_id)
 
 
 def _load() -> None:
