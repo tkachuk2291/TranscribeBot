@@ -1,3 +1,5 @@
+import ctypes
+import gc
 import os
 import re
 import subprocess
@@ -23,6 +25,35 @@ GIGA_LANGS = {x for x in os.getenv("GIGAAM_LANGS", "ru").split(",") if x}
 GIGA_SPEED = 8.0
 _giga = None
 _giga_lock = threading.Lock()
+IDLE_MINUTES = float(os.getenv("MODEL_IDLE_MINUTES", "10"))
+_last_used = 0.0
+
+
+def touch() -> None:
+    """Mark the models as just used: the idle unloader waits IDLE_MINUTES after this."""
+    global _last_used
+    _last_used = time.time()
+
+
+def loaded() -> bool:
+    return _model is not None or _giga is not None
+
+
+def unload_if_idle() -> bool:
+    """Free Whisper and GigaAM after IDLE_MINUTES without jobs; they load again on the next job."""
+    global _model, _pipe, _giga
+    if IDLE_MINUTES <= 0 or not loaded() or time.time() - _last_used < IDLE_MINUTES * 60:
+        return False
+    with _giga_lock:
+        _pipe = None
+        _model = None
+        _giga = None
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except OSError:
+        pass
+    return True
 
 
 def model() -> WhisperModel:

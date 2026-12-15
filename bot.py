@@ -189,6 +189,7 @@ async def send_result(job: dict) -> None:
 async def process(job: dict) -> None:
     jid = job["id"]
     started = time.time()
+    transcribe.touch()
     src = jobs.FILES / f"{jid}.in"
     jobs.update(jid, status="downloading", started=started, progress=0)
     if job["source"] == "chat" and not src.exists():
@@ -269,14 +270,31 @@ async def process(job: dict) -> None:
                                 "roles": len(analysis.get("participants") or [])})
 
 
+busy = {"job": False}
+
+
+async def unloader() -> None:
+    """Keeps the recognition models out of memory while nobody sends recordings."""
+    while True:
+        await asyncio.sleep(60)
+        if busy["job"] or jobs.pending():
+            continue
+        if await asyncio.get_running_loop().run_in_executor(None, transcribe.unload_if_idle):
+            log.info("Models unloaded after idle", extra={"idle_minutes": transcribe.IDLE_MINUTES})
+
+
 async def worker() -> None:
     while True:
         queued = jobs.pending()
         if not queued:
+            if busy["job"]:
+                busy["job"] = False
+                transcribe.touch()
             wake.clear()
             await wake.wait()
             continue
         job = queued[0]
+        busy["job"] = True
         try:
             await process(job)
         except Exception as e:
@@ -308,10 +326,8 @@ async def main() -> None:
     jobs.DATA.mkdir(parents=True, exist_ok=True)
     jobs.FILES.mkdir(parents=True, exist_ok=True)
     jobs.load()
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, transcribe.model)
-    await loop.run_in_executor(None, transcribe.giga)
-    log.info("Models ready", extra={"whisper": transcribe.MODEL_NAME, "gigaam": transcribe.GIGA_MODEL})
+    log.info("Models load on the first job and unload after idle",
+             extra={"whisper": transcribe.MODEL_NAME, "gigaam": transcribe.GIGA_MODEL, "idle_minutes": transcribe.IDLE_MINUTES})
     bot = Bot(os.environ["BOT_TOKEN"])
     bot_ref["bot"] = bot
     if APP_URL:
@@ -321,6 +337,7 @@ async def main() -> None:
             log.exception("Menu button not set")
     await web.serve(wake, send_result)
     asyncio.create_task(worker())
+    asyncio.create_task(unloader())
     asyncio.create_task(notify_decisions(bot))
     if jobs.pending():
         wake.set()
