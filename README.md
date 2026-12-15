@@ -2,6 +2,8 @@
 
 Telegram bot that turns voice messages, audio and video into a structured Word document: who spoke, what was said, the summary, decisions and tasks. Speech is recognised **locally** (Whisper / GigaAM on the CPU), then Claude fixes recognition errors and analyses the conversation.
 
+**Try it:** [@undecode_voice_bot](https://t.me/undecode_voice_bot) — send a voice message and get a DOCX back. Demo mode gives new users a few free recordings a day.
+
 ## What it does
 
 - Send a voice message, a video circle, an audio or video file (or forward one). Up to 20 MB through the chat, any size through the Mini App.
